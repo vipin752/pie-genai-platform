@@ -6,6 +6,7 @@ honest, stated limitation, not a design goal.
 
 from __future__ import annotations
 
+from collections import Counter, deque
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
@@ -22,20 +23,29 @@ class UsageRecord:
 
 
 class UsageTracker:
-    def __init__(self) -> None:
-        self._records: list[UsageRecord] = []
+    """Totals cover every call since startup; `all()` returns only the
+    latest `max_records`, so memory stays bounded."""
+
+    def __init__(self, max_records: int = 5_000) -> None:
+        self._records: deque[UsageRecord] = deque(maxlen=max_records)
+        self._calls: Counter[str] = Counter()
+        self._successes: Counter[str] = Counter()
+        self._tokens: Counter[str] = Counter()
 
     def record(self, record: UsageRecord) -> None:
         self._records.append(record)
+        self._calls[record.model] += 1
+        self._successes[record.model] += record.success
+        self._tokens[record.model] += record.tokens
 
     def all(self) -> list[UsageRecord]:
         return list(self._records)
 
     def total_tokens(self, model: str | None = None) -> int:
-        return sum(r.tokens for r in self._records if model is None or r.model == model)
+        return self._tokens.total() if model is None else self._tokens[model]
 
     def success_rate(self, model: str | None = None) -> float | None:
-        matching = [r for r in self._records if model is None or r.model == model]
-        if not matching:
+        calls = self._calls.total() if model is None else self._calls[model]
+        if not calls:
             return None
-        return sum(1 for r in matching if r.success) / len(matching)
+        return (self._successes.total() if model is None else self._successes[model]) / calls

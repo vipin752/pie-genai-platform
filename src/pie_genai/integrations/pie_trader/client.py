@@ -20,6 +20,7 @@ from datetime import datetime, timezone
 
 import httpx
 
+from pie_genai.http_client import open_client
 from pie_genai.integrations.pie_trader.auth import StaticTokenProvider, TokenError, TokenProvider
 from pie_genai.integrations.pie_trader.dto import (
     Dashboard,
@@ -87,7 +88,7 @@ class PieTraderClient:
     async def _get(self, path: str, params: dict[str, str] | None = None) -> dict:
         url = f"{self._base_url}{path}"
         try:
-            async with httpx.AsyncClient(timeout=self._timeout_s) as client:
+            async with open_client(self._timeout_s) as client:
                 resp = await self._send(client, url, params)
                 resp.raise_for_status()
                 return resp.json()
@@ -129,7 +130,7 @@ class PieTraderClient:
         """True only if the gateway's own actuator reports it up. Never
         guesses; a failure here means `reachable: false`, not `True`."""
         try:
-            async with httpx.AsyncClient(timeout=self._timeout_s) as client:
+            async with open_client(self._timeout_s) as client:
                 resp = await client.get(f"{self._base_url}/actuator/health")
                 return resp.status_code == 200
         except httpx.HTTPError:

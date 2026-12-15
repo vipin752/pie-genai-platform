@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import time
+from collections import deque
 
 from pie_genai.tools.base import ToolExecutionResult
 from pie_genai.tools.registry import ToolRegistry
@@ -17,10 +18,11 @@ from pie_genai.tools.registry import ToolRegistry
 class ToolAuditLog:
     """In-memory only - see docs/architecture/SYSTEM_ARCHITECTURE.md's
     persistence note. Every ToolExecutionResult lands here, including
-    denied and failed calls, never just successes."""
+    denied and failed calls, never just successes. Keeps the latest
+    `max_records`, so it cannot grow without limit."""
 
-    def __init__(self) -> None:
-        self._records: list[ToolExecutionResult] = []
+    def __init__(self, max_records: int = 5_000) -> None:
+        self._records: deque[ToolExecutionResult] = deque(maxlen=max_records)
 
     def record(self, result: ToolExecutionResult) -> None:
         self._records.append(result)

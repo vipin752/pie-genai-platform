@@ -23,6 +23,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from pie_genai.http_client import open_client
 from pie_genai.config import Settings
 
 logger = logging.getLogger(__name__)
@@ -119,7 +120,7 @@ class ClientCredentialsTokenProvider:
     async def _renew(self) -> None:
         requested_at = self._clock()
         try:
-            async with httpx.AsyncClient(timeout=self._timeout_s) as client:
+            async with open_client(self._timeout_s) as client:
                 resp = await client.post(
                     self._token_url,
                     data={

@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import httpx
 
+from pie_genai.http_client import open_client
 from pie_genai.llm.providers.base import (
     ModelProvider,
     ModelProviderError,
@@ -50,7 +51,7 @@ class OllamaProvider(ModelProvider):
         timeout = min(request.timeout_s, self._timeout_s) if request.timeout_s else self._timeout_s
 
         try:
-            async with httpx.AsyncClient(timeout=timeout) as client:
+            async with open_client(timeout) as client:
                 resp = await client.post(url, json=payload)
                 resp.raise_for_status()
                 body = resp.json()
@@ -94,7 +95,7 @@ class OllamaProvider(ModelProvider):
         pulled models and has no side effects. True only if Ollama
         actually answers — never guessed."""
         try:
-            async with httpx.AsyncClient(timeout=5.0) as client:
+            async with open_client(5.0) as client:
                 resp = await client.get(f"{self._base_url}/api/tags")
                 return resp.status_code == 200
         except httpx.HTTPError:
