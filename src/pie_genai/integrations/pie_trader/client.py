@@ -20,6 +20,7 @@ from datetime import datetime, timezone
 
 import httpx
 
+from pie_genai.integrations.pie_trader.auth import StaticTokenProvider, TokenError, TokenProvider
 from pie_genai.integrations.pie_trader.dto import (
     Dashboard,
     DashboardResult,
@@ -39,6 +40,16 @@ class PieTraderIntegrationError(RuntimeError):
     treat this as "no data available", never fall back to inventing one."""
 
 
+_AUTH_HINTS = {
+    401: " (token missing or rejected - check PIE_TRADER_CLIENT_* and the gateway's JWT_ISSUER_URI)",
+    403: " (token accepted, but this client lacks the trader.read role in Keycloak)",
+}
+
+
+def _bearer(token: str | None) -> dict[str, str]:
+    return {"Authorization": f"Bearer {token}"} if token else {}
+
+
 def _provenance(symbol: str, status: str = "live") -> DataProvenance:
     return DataProvenance(
         instrument=symbol,
@@ -49,33 +60,47 @@ def _provenance(symbol: str, status: str = "live") -> DataProvenance:
 
 
 class PieTraderClient:
-    def __init__(self, base_url: str, api_token: str | None = None, timeout_s: float = 5.0) -> None:
+    def __init__(
+        self,
+        base_url: str,
+        token_provider: TokenProvider | None = None,
+        timeout_s: float = 5.0,
+    ) -> None:
         self._base_url = base_url.rstrip("/")
-        self._api_token = api_token
+        self._token_provider = token_provider or StaticTokenProvider()
         self._timeout_s = timeout_s
 
-    def _headers(self) -> dict[str, str]:
-        # backend/pietrader-gateway has no real authentication yet
-        # (SecurityConfig permits all requests) — this header is sent
-        # anyway so nothing here needs to change once that lands.
-        if self._api_token:
-            return {"Authorization": f"Bearer {self._api_token}"}
-        return {}
+    async def _send(
+        self, client: httpx.AsyncClient, url: str, params: dict[str, str] | None
+    ) -> httpx.Response:
+        """GET with a bearer token. On a 401 the token is replaced and the
+        call repeated once: it may have been revoked, or Keycloak's signing
+        keys rotated, before its expiry. Never more than once, and never on
+        403, where a new token would carry the same permissions."""
+        token = await self._token_provider.get_token()
+        resp = await client.get(url, params=params, headers=_bearer(token))
+        if resp.status_code == 401 and token and self._token_provider.invalidate(token):
+            token = await self._token_provider.get_token()
+            resp = await client.get(url, params=params, headers=_bearer(token))
+        return resp
 
     async def _get(self, path: str, params: dict[str, str] | None = None) -> dict:
         url = f"{self._base_url}{path}"
         try:
             async with httpx.AsyncClient(timeout=self._timeout_s) as client:
-                resp = await client.get(url, params=params, headers=self._headers())
+                resp = await self._send(client, url, params)
                 resp.raise_for_status()
                 return resp.json()
+        except TokenError as exc:
+            raise PieTraderIntegrationError(str(exc)) from exc
         except httpx.TimeoutException as exc:
             raise PieTraderIntegrationError(f"Timed out calling {url}") from exc
         except httpx.ConnectError as exc:
             raise PieTraderIntegrationError(f"Could not reach pie-trader gateway at {url}") from exc
         except httpx.HTTPStatusError as exc:
+            status = exc.response.status_code
             raise PieTraderIntegrationError(
-                f"{url} returned {exc.response.status_code}"
+                f"{url} returned {status}{_AUTH_HINTS.get(status, '')}"
             ) from exc
         except ValueError as exc:  # non-JSON body
             raise PieTraderIntegrationError(f"{url} did not return valid JSON") from exc

@@ -7,9 +7,8 @@ for why that's a hard boundary, not an oversight.
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 
-from pie_genai.config import Settings, get_settings
 from pie_genai.integrations.pie_trader import (
     DashboardResult,
     PieTraderClient,
@@ -22,11 +21,8 @@ from pie_genai.integrations.pie_trader import (
 router = APIRouter(prefix="/api/v1/integrations/pie-trader", tags=["pie-trader-integration"])
 
 
-def get_pie_trader_client(settings: Settings = Depends(get_settings)) -> PieTraderClient:
-    return PieTraderClient(
-        base_url=settings.pie_trader_gateway_url,
-        api_token=settings.pie_trader_api_token,
-    )
+def get_pie_trader_client(request: Request) -> PieTraderClient:
+    return request.app.state.pie_trader_client
 
 
 @router.get("/health")

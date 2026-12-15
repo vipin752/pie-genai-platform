@@ -8,6 +8,7 @@ placeholder.
 
 from __future__ import annotations
 
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -40,9 +41,17 @@ class Settings(BaseSettings):
     database_url: str | None = None
     redis_url: str | None = None
 
-    # PIE Trader integration (Section 18 of the master prompt) — not wired
-    # yet. Read-only once implemented; never a competing source of truth.
+    # PIE Trader integration (Section 18 of the master prompt). Read-only;
+    # never a competing source of truth.
     pie_trader_gateway_url: str = "http://localhost:8080"
+    # Service login to the gateway via Keycloak (client-credentials). Set
+    # all three; tokens are then fetched and renewed automatically. See
+    # integrations/pie_trader/auth.py.
+    pie_trader_token_url: str | None = None
+    pie_trader_client_id: str | None = None
+    pie_trader_client_secret: SecretStr | None = None
+    # Alternative for a quick manual test only: one fixed token, which
+    # stops working when it expires. Leave empty if the above are set.
     pie_trader_api_token: str | None = None
 
 

@@ -29,6 +29,25 @@ Nothing here silently returns stale or fabricated data: an unreachable or
 malformed response raises `PieTraderIntegrationError`, which the API
 layer maps to HTTP 503.
 
+## Authentication
+
+The gateway requires a Keycloak JWT. This platform logs in as its own
+service client, `pie-genai-service`, with the client-credentials grant and
+only the `trader.read` role, so even a stolen token cannot trade.
+
+- Tokens are cached in memory and renewed 30 seconds before expiry;
+  concurrent requests share one renewal.
+- A `401` gets one new token and one retry. A `403` is not retried.
+- If Keycloak is briefly down, the current token is used until it expires.
+- There is no refresh token: this grant does not issue one. "Refresh" means
+  requesting a new access token with the client secret.
+
+Settings: `PIE_TRADER_TOKEN_URL`, `PIE_TRADER_CLIENT_ID`,
+`PIE_TRADER_CLIENT_SECRET`. Setting only some of them fails at startup.
+
+**Keep this API on localhost.** It has no login of its own yet, so anyone who
+can reach it can read positions and risk through the service account.
+
 ## Scope boundary — read-only is not a placeholder
 
 `PieTraderClient` has no method for the gateway's write endpoints
@@ -46,5 +65,5 @@ review — not an extra method quietly added to this client.
 | Client + DTOs + routes | IMPLEMENTED |
 | Mocked-contract tests (respx, response shapes copied from the real gateway code) | TESTED — 12 tests in `tests/unit/test_pie_trader_client.py` and `test_pie_trader_routes.py` |
 | Live round-trip against a running `backend/pietrader-gateway` | **NOT VERIFIED** — this session did not boot the gateway (it needs Postgres/Redis/Kafka and Flyway migrations); the contract is grounded in reading that repository's source and its own passing test suite, not in a live call made from here |
-| Auth header | Sends `Authorization: Bearer <PIE_TRADER_API_TOKEN>` if configured, but the gateway has no real auth yet (`SecurityConfig` permits all) — nothing to verify against until that lands |
+| Service login (`auth.py`) | IMPLEMENTED, TESTED against mocked HTTP in `tests/unit/test_pie_trader_auth.py`; **NOT VERIFIED** against a live Keycloak |
 | Options/portfolio/capital "intelligence tools" the master prompt describes (§6.4, §6.6) as agent-facing tools | **FUTURE PLAN** — this is the HTTP adapter layer only; wrapping these calls as registered, permissioned Tool objects is Stage E (Tool Registry), not done here |
