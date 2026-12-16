@@ -102,6 +102,16 @@ async def test_get_trade_card_parses_real_shape_and_attaches_provenance(respx_mo
 
 
 @pytest.mark.respx(base_url=GATEWAY)
+async def test_get_trade_card_accepts_the_current_gateway_risk_and_unknown_session(respx_mock):
+    risk = {k: v for k, v in TRADE_CARD_OK["risk"].items() if k not in ("max_loss", "capital")}
+    respx_mock.get("/api/trade-card", params={"symbol": "NIFTY"}).mock(
+        return_value=httpx.Response(200, json={**TRADE_CARD_OK, "risk": risk, "session": "—"})
+    )
+    result = await PieTraderClient(base_url=GATEWAY).get_trade_card("NIFTY")
+    assert result.card.session == "—"
+
+
+@pytest.mark.asyncio
 async def test_get_trade_card_no_signal_status_passes_through(respx_mock):
     respx_mock.get("/api/trade-card", params={"symbol": "BANKNIFTY"}).mock(
         return_value=httpx.Response(

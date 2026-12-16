@@ -56,8 +56,6 @@ class TradeCardRisk(BaseModel):
     position_size: str
     sl: str
     target: str
-    max_loss: str
-    capital: float
     # Computed per-trade levels (added to TradeCardMapper this iteration):
     stop_loss_price: float
     target_price: float
@@ -110,7 +108,7 @@ class TradeCard(BaseModel):
     action: str | None = None
     direction: str | None = None
     confidence: int | None = None
-    session: dict[str, Any] | None = None
+    session: dict[str, Any] | str | None = None  # "—" when not known
     expiry: dict[str, Any] | None = None
     levels: TradeCardLevels | None = None
     execution: TradeCardExecution | None = None
